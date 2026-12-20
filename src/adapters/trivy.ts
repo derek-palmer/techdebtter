@@ -19,6 +19,7 @@ interface TrivyVulnerability {
 
 interface TrivyResult {
   Target?: string;
+  Type?: string;
   Vulnerabilities?: TrivyVulnerability[] | null;
 }
 
@@ -74,6 +75,7 @@ export class TrivyVulnerabilityDetector implements Detector {
         const detection = toDetection(
           vulnerability,
           target,
+          toPackageEcosystem(result.Type),
           version,
           observedAt,
           rawHash,
@@ -115,6 +117,7 @@ export class TrivyVulnerabilityDetector implements Detector {
 function toDetection(
   vulnerability: TrivyVulnerability,
   target: string,
+  packageEcosystem: string,
   detectorVersion: string,
   observedAt: string,
   rawHash: string,
@@ -159,7 +162,7 @@ function toDetection(
     detector: "trivy-vulnerability",
     owner: snapshot.owner,
     repo: snapshot.repo,
-    packageEcosystem: "unknown",
+    packageEcosystem,
     packageName,
     installedVersion,
     vulnerabilityIds: [vulnerabilityId],
@@ -171,7 +174,7 @@ function toDetection(
     detector: "trivy-vulnerability",
     detectorVersion,
     class: "vulnerability",
-    packageEcosystem: "unknown",
+    packageEcosystem,
     packageName,
     installedVersion,
     fixedVersions,
@@ -180,6 +183,14 @@ function toDetection(
     severity,
     evidence,
   };
+}
+
+function toPackageEcosystem(type: string | undefined): string {
+  const normalized = type?.trim().toLowerCase();
+  if (!normalized) {
+    return "unknown";
+  }
+  return normalized === "bundler" ? "rubygems" : normalized;
 }
 
 function mapSeverity(value: string | undefined): Detection["severity"] {

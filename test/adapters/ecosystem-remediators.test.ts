@@ -45,6 +45,59 @@ describe("ecosystem remediators", () => {
     expect(plan.mutations[0]?.nextContent).toContain("requests==2.32.0");
   });
 
+  it.each([
+    ["pip", "requirements.txt", new PythonRequirementsRemediator()],
+    ["rubygems", "Gemfile", new RubyGemfileRemediator()],
+  ])("does not support an ambiguous %s fix", (packageEcosystem, target, remediator) => {
+    expect(
+      remediator.supports(
+        finding({
+          packageEcosystem,
+          packageName: "example",
+          installedVersion: "2.0.1",
+          fixedVersions: ["~> 2.0.9, >= 2.0.9.2, ~> 2.1.4"],
+          target,
+        }),
+      ),
+    ).toBe(false);
+  });
+
+  it.each([
+    [
+      "Python",
+      new PythonRequirementsRemediator(),
+      "pip",
+      "requirements.txt",
+      "example==3.0.5\n",
+      "example==3.1.23\n",
+    ],
+    [
+      "Ruby",
+      new RubyGemfileRemediator(),
+      "rubygems",
+      "Gemfile",
+      'gem "example", "3.0.5"\n',
+      'gem "example", "3.1.23"\n',
+    ],
+  ])(
+    "pins %s to the lowest fix above the installed version",
+    async (_name, remediator, packageEcosystem, target, before, after) => {
+      const root = await tempRoot({ [target]: before });
+      const plan = await remediator.plan(
+        finding({
+          packageEcosystem,
+          packageName: "example",
+          installedVersion: "3.0.5",
+          fixedVersions: ["2.2.25, 3.1.23, 3.2.8"],
+          target,
+        }),
+        root,
+        snapshot(),
+      );
+      expect(plan.mutations[0]?.nextContent).toBe(after);
+    },
+  );
+
   it("upgrades Dockerfile base image tags", async () => {
     const root = await tempRoot({
       Dockerfile: "FROM node:18-alpine\n",

@@ -6,6 +6,7 @@ import type { RemediationPlan, Remediator } from "../domain/remediation.js";
 import {
   createStaticRemediationPlan,
   isAgentReadyVulnerability,
+  selectedFix,
 } from "./remediator-helpers.js";
 
 /**
@@ -18,6 +19,7 @@ export class PythonRequirementsRemediator implements Remediator {
   supports(finding: Finding): boolean {
     return (
       isAgentReadyVulnerability(finding, ["pip", "python", "python-pkg"]) &&
+      selectedFix(finding) !== undefined &&
       (finding.target === "requirements.txt" || finding.target === undefined)
     );
   }
@@ -35,7 +37,7 @@ export class PythonRequirementsRemediator implements Remediator {
     }
 
     const packageName = finding.packageName!;
-    const targetVersion = finding.fixedVersions![0]!;
+    const targetVersion = selectedFix(finding)!;
     const path = finding.target === "requirements.txt"
       ? "requirements.txt"
       : "requirements.txt";

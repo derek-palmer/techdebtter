@@ -70,6 +70,58 @@ describe("NpmPackageLockRemediator", () => {
       ),
     ).rejects.toMatchObject({ code: "not-direct-dependency" });
   });
+
+  it("writes an exact version when the fix is a lower bound", async () => {
+    const root = await copyFixture();
+    const plan = await new NpmPackageLockRemediator().plan(
+      { ...baseFinding(), fixedVersions: [">=4.17.22"] },
+      root,
+      { owner: "acme", repo: "api", commitSha: "a".repeat(40), dirty: false },
+    );
+
+    expect(JSON.parse(plan.mutations[0]!.nextContent).dependencies.lodash).toBe(
+      "4.17.22",
+    );
+    expect(
+      JSON.parse(plan.mutations[1]!.nextContent).packages["node_modules/lodash"]
+        .version,
+    ).toBe("4.17.22");
+  });
+
+  it("does not support a finding without a clear exact fix", () => {
+    expect(
+      new NpmPackageLockRemediator().supports({
+        ...baseFinding(),
+        fixedVersions: [">=4.17.22, <5.0.0"],
+      }),
+    ).toBe(false);
+  });
+
+  it.each(["devDependencies", "optionalDependencies", "peerDependencies"])(
+    "keeps the lockfile root in sync for %s",
+    async (section) => {
+      const root = await copyFixture();
+      const packageJsonPath = join(root, "package.json");
+      const lockPath = join(root, "package-lock.json");
+      const packageJson = JSON.parse(await readFile(packageJsonPath, "utf8"));
+      const lock = JSON.parse(await readFile(lockPath, "utf8"));
+      for (const manifest of [packageJson, lock.packages[""]]) {
+        manifest[section] = manifest.dependencies;
+        delete manifest.dependencies;
+      }
+      await writeFile(packageJsonPath, JSON.stringify(packageJson));
+      await writeFile(lockPath, JSON.stringify(lock));
+
+      const plan = await new NpmPackageLockRemediator().plan(
+        baseFinding(),
+        root,
+        { owner: "acme", repo: "api", commitSha: "a".repeat(40), dirty: false },
+      );
+
+      const nextLock = JSON.parse(plan.mutations[1]!.nextContent);
+      expect(nextLock.packages[""][section].lodash).toBe("4.17.22");
+    },
+  );
 });
 
 async function copyFixture(): Promise<string> {

@@ -15,9 +15,10 @@ export const execProcessRunner: ProcessRunner = {
       ...(options?.cwd ? { cwd: options.cwd } : {}),
     });
     return {
-      stdout: result.stdout,
-      stderr: result.stderr,
-      exitCode: result.exitCode ?? 0,
+      stdout: result.stdout ?? "",
+      stderr: result.stderr ?? "",
+      // No exit code means the command never started or a signal ended it.
+      exitCode: result.exitCode ?? 1,
     };
   },
 };

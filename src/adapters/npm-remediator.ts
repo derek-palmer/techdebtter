@@ -7,13 +7,18 @@ import type {
   RemediationPlan,
   Remediator,
 } from "../domain/remediation.js";
+import { selectedFix } from "./remediator-helpers.js";
 
-interface PackageJson {
+type DependencySection =
+  | "dependencies"
+  | "devDependencies"
+  | "optionalDependencies"
+  | "peerDependencies";
+
+interface PackageJson extends Partial<
+  Record<DependencySection, Record<string, string>>
+> {
   name?: string;
-  dependencies?: Record<string, string>;
-  devDependencies?: Record<string, string>;
-  optionalDependencies?: Record<string, string>;
-  peerDependencies?: Record<string, string>;
   [key: string]: unknown;
 }
 
@@ -27,6 +32,9 @@ interface PackageLockV3 {
       resolved?: string;
       integrity?: string;
       dependencies?: Record<string, string>;
+      devDependencies?: Record<string, string>;
+      optionalDependencies?: Record<string, string>;
+      peerDependencies?: Record<string, string>;
       [key: string]: unknown;
     }
   >;
@@ -56,7 +64,7 @@ export class NpmPackageLockRemediator implements Remediator {
       finding.route === "ready-for-agent" &&
       finding.packageEcosystem === "npm" &&
       Boolean(finding.packageName) &&
-      Boolean(finding.fixedVersions?.[0]) &&
+      selectedFix(finding) !== undefined &&
       (finding.target === "package-lock.json" ||
         finding.target === "package.json" ||
         finding.target === undefined)
@@ -76,7 +84,7 @@ export class NpmPackageLockRemediator implements Remediator {
     }
 
     const packageName = finding.packageName!;
-    const targetVersion = finding.fixedVersions![0]!;
+    const targetVersion = selectedFix(finding)!;
     const packageJsonPath = join(root, "package.json");
     const lockPath = join(root, "package-lock.json");
 
@@ -107,7 +115,7 @@ export class NpmPackageLockRemediator implements Remediator {
     };
 
     const nextLock = structuredClone(lockfile);
-    patchLockfileDirectDependency(nextLock, packageName, targetVersion);
+    patchLockfileDirectDependency(nextLock, section, packageName, targetVersion);
 
     const mutations: FileMutation[] = [
       {
@@ -153,12 +161,7 @@ export class NpmPackageLockRemediator implements Remediator {
 function findDirectDependencySection(
   packageJson: PackageJson,
   packageName: string,
-):
-  | "dependencies"
-  | "devDependencies"
-  | "optionalDependencies"
-  | "peerDependencies"
-  | undefined {
+): DependencySection | undefined {
   const sections = [
     "dependencies",
     "devDependencies",
@@ -175,6 +178,7 @@ function findDirectDependencySection(
 
 function patchLockfileDirectDependency(
   lockfile: PackageLockV3,
+  section: DependencySection,
   packageName: string,
   targetVersion: string,
 ): void {
@@ -186,9 +190,9 @@ function patchLockfileDirectDependency(
     delete packageEntry.integrity;
   }
 
-  const rootPackages = lockfile.packages?.[""];
-  if (rootPackages?.dependencies?.[packageName] !== undefined) {
-    rootPackages.dependencies[packageName] = targetVersion;
+  const rootSection = lockfile.packages?.[""]?.[section];
+  if (rootSection?.[packageName] !== undefined) {
+    rootSection[packageName] = targetVersion;
   }
 
   const legacy = lockfile.dependencies?.[packageName];
