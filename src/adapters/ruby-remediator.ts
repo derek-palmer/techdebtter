@@ -6,6 +6,7 @@ import type { RemediationPlan, Remediator } from "../domain/remediation.js";
 import {
   createStaticRemediationPlan,
   isAgentReadyVulnerability,
+  selectedFix,
 } from "./remediator-helpers.js";
 
 /**
@@ -17,6 +18,7 @@ export class RubyGemfileRemediator implements Remediator {
   supports(finding: Finding): boolean {
     return (
       isAgentReadyVulnerability(finding, ["rubygems", "ruby"]) &&
+      selectedFix(finding) !== undefined &&
       (finding.target === "Gemfile" || finding.target === undefined)
     );
   }
@@ -34,7 +36,7 @@ export class RubyGemfileRemediator implements Remediator {
     }
 
     const gemName = finding.packageName!;
-    const targetVersion = finding.fixedVersions![0]!;
+    const targetVersion = selectedFix(finding)!;
     const path = "Gemfile";
     const previous = await readFile(join(root, path), "utf8");
     const pattern = new RegExp(

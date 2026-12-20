@@ -1,3 +1,4 @@
+import { selectFixedVersion } from "../domain/fixed-version.js";
 import type { Finding } from "../domain/model.js";
 import type { FileMutation, RemediationPlan } from "../domain/remediation.js";
 
@@ -45,5 +46,13 @@ export function isAgentReadyVulnerability(
     Boolean(finding.packageName) &&
     Boolean(finding.fixedVersions?.[0]) &&
     ecosystems.includes(finding.packageEcosystem ?? "")
+  );
+}
+
+/** The exact version a package remediator may pin, if the finding names one. */
+export function selectedFix(finding: Finding): string | undefined {
+  return selectFixedVersion(
+    finding.installedVersion,
+    finding.fixedVersions ?? [],
   );
 }

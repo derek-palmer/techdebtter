@@ -112,4 +112,42 @@ describe("TrivyVulnerabilityDetector", () => {
       message: expect.stringContaining("[REDACTED]"),
     } satisfies Partial<PrerequisiteError>);
   });
+
+  it.each([
+    ["npm", "npm"],
+    ["pip", "pip"],
+    ["bundler", "rubygems"],
+    ["gomod", "gomod"],
+    [undefined, "unknown"],
+  ])("maps Trivy result type %s to package ecosystem %s", async (type, expected) => {
+    const runner: ProcessRunner = {
+      async run(_command, args) {
+        return {
+          stdout:
+            args[0] === "--version"
+              ? "Version: 0.60.0\n"
+              : JSON.stringify({
+                  Results: [
+                    {
+                      Target: "manifest",
+                      Type: type,
+                      Vulnerabilities: [
+                        { VulnerabilityID: "CVE-2026-0001", PkgName: "example" },
+                      ],
+                    },
+                  ],
+                }),
+          stderr: "",
+          exitCode: 0,
+        };
+      },
+    };
+
+    const detections = await new TrivyVulnerabilityDetector(runner).detect(
+      { owner: "acme", repo: "api", commitSha: "a".repeat(40), dirty: false },
+      "/tmp/repo",
+    );
+
+    expect(detections[0]?.packageEcosystem).toBe(expected);
+  });
 });
